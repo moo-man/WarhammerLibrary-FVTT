@@ -1,5 +1,6 @@
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 import DraggableApp from "../draggable";
+import { format } from "../../util/utility";
 
 export class BaseCharacterCreationStage extends DraggableApp(HandlebarsApplicationMixin(ApplicationV2))
 {
@@ -74,6 +75,13 @@ export class BaseCharacterCreationStage extends DraggableApp(HandlebarsApplicati
     showError()
     {
         
+    }
+
+    static errorPrefix = "CHARGEN.ERROR";
+
+    error(key, data={})
+    {
+        return new Error(format(`${this.constructor.errorPrefix}.${key}`, data));
     }
 
     /**
