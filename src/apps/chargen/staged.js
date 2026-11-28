@@ -56,7 +56,7 @@ export class StagedCharacterCreation extends HandlebarsApplicationMixin(Applicat
     #setupStages()
     {
         this._setupStages();
-        Hooks.on(game.system.id, "createCharacterCreationStages", {app: this, stages: this.stages, stageContext: this.stageContext, stageOrder: this.stageOrder});
+        Hooks.call(`${game.system.id}:createCharacterCreationStages`, {app: this, stages: this.stages, stageContext: this.stageContext, stageOrder: this.stageOrder});
         for(let id in this.stages)
         {
             this.stageContext[id] = {
@@ -77,7 +77,7 @@ export class StagedCharacterCreation extends HandlebarsApplicationMixin(Applicat
             }
             else
             {
-                this.stageOrder.push(order);
+                this.stageOrder.push(id);
             }
         }
     }
@@ -145,6 +145,16 @@ export class StagedCharacterCreation extends HandlebarsApplicationMixin(Applicat
         }
     }
 
+    /**
+     * First stage (in display order) that isn't completed and whose dependencies are completed
+     */
+    get nextStage()
+    {
+        return this.stageOrder.find(id => 
+            !this.stageContext[id]?.completed && 
+            (this.stages[id]?.dependsOn || []).every(dep => this.stageContext[dep]?.completed));
+    }
+
     getArgsForStage(stageId)
     {
         return null;
@@ -152,8 +162,13 @@ export class StagedCharacterCreation extends HandlebarsApplicationMixin(Applicat
 
     completeStage(id, result)
     {
+        let changed = this.stageContext[id].completed && JSON.stringify(this.stageResults[id]) != JSON.stringify(result);
         this.stageContext[id].completed = true;
         this.stageResults[id] = result;
+        if (changed)
+        {
+            this._resetDependents(id);
+        }
         this._activeStage = null;
         this.render({force: true});
         // let nextStageIndex = Object.keys(this.stages).findIndex(i => i == id) + 1;
@@ -163,11 +178,29 @@ export class StagedCharacterCreation extends HandlebarsApplicationMixin(Applicat
         // }
     }
 
+    /**
+     * Clear every stage that (directly or indirectly) depends on the given stage, so it is restarted with fresh arguments
+     */
+    _resetDependents(id)
+    {
+        for (let _id of Object.keys(this.stages).filter(_id => _id != id))
+        {
+            if (this.stages[_id].dependsOn?.includes(id) && (this.stageContext[_id].completed || this.stages[_id].instance))
+            {
+                delete this.stageResults[_id];
+                this.stageContext[_id].completed = false;
+                this.stageContext[_id].data = {};
+                this.stages[_id].instance = null;
+                this._resetDependents(_id);
+            }
+        }
+    }
+
     resetStage(id)
     {
         delete this.stageResults[id];
         // Remove this stage's results as well as any stage that depends on it
-        for(let _id in Object.keys(this.stages).filter(_id => _id != id))
+        for(let _id of Object.keys(this.stages).filter(_id => _id != id))
         {
             if (this.stages[_id].dependsOn.includes(id))
             {
@@ -301,6 +334,10 @@ export class StagedCharacterCreation extends HandlebarsApplicationMixin(Applicat
         if (this._activeStage)
         {
             this.completeStage(this._activeStage, await this.stages[this._activeStage].instance.getStageResults(new foundry.applications.ux.FormDataExtended(this.stages[this._activeStage].instance.element)));
+        }
+        else if (this.nextStage)
+        {
+            this.startStage(this.nextStage);
         }
     }
 }
