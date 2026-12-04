@@ -51,6 +51,105 @@ export class StagedCharacterCreation extends HandlebarsApplicationMixin(Applicat
     }
 
     /**
+     * Open character creation (or bring the open window to the front), offering to resume unfinished progress
+     */
+    static async start()
+    {
+        let existing = foundry.applications.instances.get("character-creation");
+        if (existing)
+        {
+            existing.bringToFront();
+            return existing;
+        }
+
+        let app = new this();
+        let saved = this.loadProgress();
+        if (saved?.completed?.length)
+        {
+            let resume = await foundry.applications.api.DialogV2.confirm({
+                window: {title: "WH.CharacterCreation.Resume.Title"},
+                content: `<p>${localize("WH.CharacterCreation.Resume.Content")}</p>`
+            });
+            if (resume)
+            {
+                app.restoreProgress(saved);
+            }
+            else
+            {
+                this.clearProgress();
+            }
+        }
+        return app.render({force: true});
+    }
+
+    static get storageKey()
+    {
+        return `${game.system.id}.${game.world.id}.character-creation`;
+    }
+
+    static loadProgress()
+    {
+        try
+        {
+            return JSON.parse(localStorage.getItem(this.storageKey));
+        }
+        catch(e)
+        {
+            return null;
+        }
+    }
+
+    static clearProgress()
+    {
+        localStorage.removeItem(this.storageKey);
+    }
+
+    /**
+     * Store the results of completed stages, so creation can be resumed if the window is closed
+     */
+    saveProgress()
+    {
+        let completed = this.stageOrder.filter(id => this.stageContext[id]?.completed);
+        if (!completed.length)
+        {
+            return this.constructor.clearProgress();
+        }
+        // Stages not opened this session keep the data they were restored with
+        let stageData = {};
+        for (let id of completed)
+        {
+            let data = this.stages[id].instance?.serializeData?.() ?? this.stageContext[id].savedData;
+            if (data)
+            {
+                stageData[id] = data;
+            }
+        }
+        try
+        {
+            localStorage.setItem(this.constructor.storageKey, JSON.stringify({completed, stageResults: this.stageResults, stageData}));
+        }
+        catch(e)
+        {
+            console.warn("Could not save character creation progress", e);
+        }
+    }
+
+    restoreProgress({completed = [], stageResults = {}, stageData = {}} = {})
+    {
+        // In stage order, so a stage is only restored if everything it depends on was
+        for (let id of this.stageOrder.filter(id => completed.includes(id)))
+        {
+            let dependencies = this.stages[id]?.dependsOn || [];
+            if (stageResults[id] && dependencies.every(dep => this.stageContext[dep]?.completed))
+            {
+                this.stageContext[id].completed = true;
+                this.stageResults[id] = stageResults[id];
+                this.stageContext[id].savedData = stageData?.[id];
+            }
+        }
+    }
+
+    /**
      * Call downstream stage setup as well as hook for any modifications done by modules
      */
     #setupStages()
@@ -169,6 +268,7 @@ export class StagedCharacterCreation extends HandlebarsApplicationMixin(Applicat
         {
             this._resetDependents(id);
         }
+        this.saveProgress();
         this._activeStage = null;
         this.render({force: true});
         // let nextStageIndex = Object.keys(this.stages).findIndex(i => i == id) + 1;
@@ -190,6 +290,7 @@ export class StagedCharacterCreation extends HandlebarsApplicationMixin(Applicat
                 delete this.stageResults[_id];
                 this.stageContext[_id].completed = false;
                 this.stageContext[_id].data = {};
+                delete this.stageContext[_id].savedData;
                 this.stages[_id].instance = null;
                 this._resetDependents(_id);
             }
@@ -207,6 +308,7 @@ export class StagedCharacterCreation extends HandlebarsApplicationMixin(Applicat
                 delete this.stageResults[_id];
             }
         }
+        this.saveProgress();
         this.render({force: true});
     }
     
@@ -238,7 +340,11 @@ export class StagedCharacterCreation extends HandlebarsApplicationMixin(Applicat
     async _onFirstRender(options)
     {
         super._onFirstRender(options);
-        this.startStage(Object.keys(this.stages)[0]);
+        // A resumed creation opens on the overview (Next Stage continues), a new one on the first stage
+        if (!Object.values(this.stageContext).some(c => c.completed))
+        {
+            this.startStage(Object.keys(this.stages)[0]);
+        }
     }
 
     async _renderStage()
@@ -339,5 +445,32 @@ export class StagedCharacterCreation extends HandlebarsApplicationMixin(Applicat
         {
             this.startStage(this.nextStage);
         }
+        else if (Object.keys(this.stages).every(id => this.stageContext[id]?.completed))
+        {
+            try
+            {
+                let actor = await this.createCharacter();
+                if (actor)
+                {
+                    this.constructor.clearProgress();
+                    actor.sheet?.render(true);
+                    this.close();
+                }
+            }
+            catch(e)
+            {
+                ui.notifications.error(e.message || e);
+                console.error(e);
+            }
+        }
+    }
+
+    /**
+     * Create the Actor from the compiled stage results. Subclasses can override to add system specific data.
+     * @returns {Actor} The created Actor
+     */
+    async createCharacter()
+    {
+        return Actor.implementation.create(foundry.utils.mergeObject(this.compileResults(), this.getSystemData()));
     }
 }

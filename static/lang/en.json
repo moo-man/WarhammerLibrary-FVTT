@@ -79,6 +79,10 @@
         "CharacterCreation" : {
             "Title" : "Character Creation",
             "Stage" : "Stage",
+            "Resume" : {
+                "Title" : "Resume Character Creation",
+                "Content" : "Character creation from a previous session was not finished. Do you want to continue where you left off?"
+            },
             "Error" : {
                 "UncompletedDependencies" : "You must complete {dependencies} before starting {stage}"
             }
