@@ -79,6 +79,9 @@
         "CharacterCreation" : {
             "Title" : "Character Creation",
             "Stage" : "Stage",
+            "Controls" : {
+                "CloseTooltip" : "Close Character Creation (completed stages are kept, you can resume later)"
+            },
             "Resume" : {
                 "Title" : "Resume Character Creation",
                 "Content" : "Character creation from a previous session was not finished. Do you want to continue where you left off?"
