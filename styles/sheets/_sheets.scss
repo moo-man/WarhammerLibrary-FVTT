@@ -381,4 +381,24 @@
             
         }
     }
+
+
+    .collapsible {
+        display: grid;
+        grid-template-rows: 0fr;
+        transition: grid-template-rows 250ms;
+        &:not(.collapsed) {
+            grid-template-rows: 1fr;
+        }
+
+        &.collapsed prose-mirror {
+            min-height: 0px;
+        }
+    }
+
+    [data-action="toggleCollapse"]
+    {
+        cursor: pointer;
+    }
+
 }

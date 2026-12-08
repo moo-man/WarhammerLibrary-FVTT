@@ -33,7 +33,8 @@ const WarhammerSheetMixinV2 = (cls) => class extends cls
             togglePip : this._onTogglePip,
             editRichText : this._onEditRichText,
             clickEffectButton : this._onClickEffectButton,
-            editDiff : this._onEditDiff
+            editDiff : this._onEditDiff,
+            toggleCollapse: this._onCollapseToggle
         },
         window: {
             resizable: true
@@ -389,7 +390,14 @@ const WarhammerSheetMixinV2 = (cls) => class extends cls
     static async _onDeleteEmbeddedDoc(ev, target)
     {
         let doc = await this._getDocumentAsync(ev, target);
-        doc?.delete();
+        if (target.dataset.noDialog)
+        {
+            doc?.delete();
+        }
+        else 
+        {
+            doc?.deleteDialog();
+        }
     }
 
     static async _onEffectToggle(ev, target)
@@ -597,6 +605,11 @@ const WarhammerSheetMixinV2 = (cls) => class extends cls
             listObject.name = originalDocument.name;
         }
         this.document.update(list.edit(index, listObject));
+    }
+
+    static _onCollapseToggle(ev, target) 
+    {
+        target.parentElement.querySelector(".collapsible").classList.toggle("collapsed");
     }
 
     

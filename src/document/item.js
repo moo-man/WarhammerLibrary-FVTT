@@ -23,7 +23,7 @@ export class WarhammerItem extends WarhammerDocumentMixin(Item)
             this.updateSource({[`flags.${game.system.id}.fromEffect`] : options.fromEffect});
         }
     
-        if (this.isOwned)
+        if (this.isOwned && !options.skipScripts)
         {
             if ((await Promise.all(this.actor.runScripts("preUpdateDocument", {data, options, user, type: "item", document: this }))).some(e => e == false))
             {
@@ -35,7 +35,10 @@ export class WarhammerItem extends WarhammerDocumentMixin(Item)
     
         //_preCreate for effects is where immediate scripts run
         // Effects that come with Items aren't called, so handle them here
-        await this.handleImmediateScripts(data, options, user);
+        if (!options.skipScripts)
+        {
+            await this.handleImmediateScripts(data, options, user);
+        }
 
         if (options.abortItemCreation)
         {
@@ -52,7 +55,7 @@ export class WarhammerItem extends WarhammerDocumentMixin(Item)
             return;
         }
     
-        if (this.isOwned)
+        if (this.isOwned && !options.skipScripts)
         {
             await Promise.all(this.actor.runScripts("updateDocument", {data, options, user, type: "item", document: this}));
     
