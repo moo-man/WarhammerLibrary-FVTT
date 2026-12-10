@@ -1,5 +1,6 @@
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 import DraggableApp from "../draggable";
+import { format } from "../../util/utility";
 
 export class BaseCharacterCreationStage extends DraggableApp(HandlebarsApplicationMixin(ApplicationV2))
 {
@@ -39,6 +40,51 @@ export class BaseCharacterCreationStage extends DraggableApp(HandlebarsApplicati
         this.context = context;
         this.data = context.data || {};
         this.handleStageArgs(args);
+        // Resumed from a previous session: put back what was filled in
+        if (context.savedData)
+        {
+            this.restoreData(context.savedData);
+            delete context.savedData;
+        }
+    }
+
+    /**
+     * Data to save so the stage can be filled out again when character creation is resumed.
+     * Top level values holding Documents or Promises are left out: handleStageArgs rebuilds them.
+     * @returns {object}
+     */
+    serializeData()
+    {
+        let saved = {};
+        for (let [key, value] of Object.entries(this.data))
+        {
+            if (this.constructor._isSerializable(value))
+            {
+                saved[key] = value;
+            }
+        }
+        return foundry.utils.deepClone(saved);
+    }
+
+    /**
+     * @param {object} saved Data from serializeData
+     */
+    restoreData(saved)
+    {
+        Object.assign(this.data, foundry.utils.deepClone(saved));
+    }
+
+    static _isSerializable(value, depth = 0)
+    {
+        if (value instanceof Promise || value instanceof foundry.abstract.DataModel || typeof value == "function")
+        {
+            return false;
+        }
+        if (depth > 8 || value === null || typeof value != "object")
+        {
+            return true;
+        }
+        return Object.values(value).every(v => this._isSerializable(v, depth + 1));
     }
     
     static start(actor, species, context, options)
@@ -74,6 +120,13 @@ export class BaseCharacterCreationStage extends DraggableApp(HandlebarsApplicati
     showError()
     {
         
+    }
+
+    static errorPrefix = "CHARGEN.ERROR";
+
+    error(key, data={})
+    {
+        return new Error(format(`${this.constructor.errorPrefix}.${key}`, data));
     }
 
     /**

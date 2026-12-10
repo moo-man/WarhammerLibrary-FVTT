@@ -489,7 +489,7 @@ export class ChoiceModel extends foundry.abstract.DataModel
             else if (structure.type == "and" || structure.type == "or")
             {
                 let connector = structure.type == "and" ? ",  " : "  OR  ";
-                let text = structure.options.map(o => this._displayOptions(o)).join(connector);
+                let text = structure.options.map(o => this._displayOptions(o, displayOptions)).join(connector);
                 if (structure.id != "root")
                 {
                     text = `(${text})`;
