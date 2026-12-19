@@ -68,6 +68,7 @@
         "CannotDeleteItemEffect": "This effect is from an Item on this Actor. Delete the Item itself or the effect from the Item's sheet.",
         "Chat": {
             "Commands": {
+                "Arguments": "Arguments",
                 "DefaultArgument": "Default Argument",
                 "Examples": "Examples",
                 "HelpAlias": "Command Help",
