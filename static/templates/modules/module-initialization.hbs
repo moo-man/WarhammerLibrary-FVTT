@@ -3,6 +3,7 @@
         {{{localize "WH.Initializer.Text"}}}
         {{{localize "WH.Initializer.HelpText"}}}
     </div>
+    <button type="button" class="initialize-all" data-action="initializeAll" {{#unless canInitializeAll}}disabled{{/unless}}><i class="fa-solid fa-download"></i> {{localize "WH.Initializer.InitializeAll"}}</button>
     <div class="module-list">
         {{#each modules}}
             <div data-module="{{this.key}}" class="module {{#unless this.installed}}uninstalled{{/unless}} {{#unless this.active}}not-active{{/unless}} {{#if this.initialized}}initialized{{/if}}" style="background-image: url({{this.data.media.0.url}})" data-tooltip="{{this.tooltip}}">

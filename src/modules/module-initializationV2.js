@@ -19,6 +19,7 @@ export class WarhammerModuleInitializationV2 extends HandlebarsApplicationMixin(
         },
         actions : {
             initialize : this.initialize,
+            initializeAll : this.initializeAll,
             update : this.update,
             delete : this.delete
         },
@@ -56,7 +57,22 @@ export class WarhammerModuleInitializationV2 extends HandlebarsApplicationMixin(
             }
             return moduleData;
         });
+        context.canInitializeAll = this.uninitializedModules.length > 0;
         return context;
+    }
+
+    get uninitializedModules()
+    {
+        return Object.keys(systemConfig().premiumModules)
+            .filter(i => i != game.system.id)
+            .map(i => game.modules.get(i))
+            .filter(m => m?.active && m.flags.initializationPacks?.length && !game.settings.get(m.id, "initialized"));
+    }
+
+    packSummary(module)
+    {
+        let packs = module.flags.initializationPacks.map(p => game.packs.get(p));
+        return `<ul>${packs.map(p => `<li>${p.metadata.type}: ${p.index.size}</li>`).join("")}</ul>`;
     }
 
     static async initialize(ev, target)
@@ -65,21 +81,56 @@ export class WarhammerModuleInitializationV2 extends HandlebarsApplicationMixin(
         let module = game.modules.get(key);
         let dialogContent = format("WH.Initializer.DialogContent", {title : module.title, description : module.description});
         dialogContent += `
-        <ul>
-        ${module.flags.initializationPacks.map(p => 
-    {
-        let pack = game.packs.get(p);
-        pack.getIndex();
-        return `<li>${pack.metadata.type}: ${pack.index.size} </li>`;
-    }).join("")}
-        </ul>
+        ${this.packSummary(module)}
         <hr>
         ${systemConfig().copyrightText.replace("@AUTHORS@", Array.from(module.authors).slice(0, module.authors.size - 1).map(i => i.name).join(", "))}
         `;
-        if (await foundry.applications.api.DialogV2.confirm({window: {title : `${localize("WH.Initialize")} ${module.title}`}, content : dialogContent, classes : ["initialization"]}))
+        if (await foundry.applications.api.DialogV2.confirm({window: {title : `${localize("WH.Initialize")} ${module.title}`}, content : dialogContent, classes : ["initialization"], position : {width : 800}}))
         {
             new WarhammerModuleContentHandler(module).initialize();
             game.settings.set(key, "initialized", true);
+        }
+    }
+
+    static async initializeAll(ev, target)
+    {
+        let modules = this.uninitializedModules;
+        let authors = new Set(modules.flatMap(m => Array.from(m.authors).slice(0, m.authors.size - 1).map(i => i.name)));
+        let content = `
+        ${localize("WH.Initializer.InitializeAllContent")}
+        <ul>
+        ${modules.map(m => `<li><strong>${m.title}</strong>${this.packSummary(m)}</li>`).join("")}
+        </ul>
+        <hr>
+        ${systemConfig().copyrightText.replace("@AUTHORS@", Array.from(authors).join(", "))}
+        `;
+        if (!(await foundry.applications.api.DialogV2.confirm({window: {title : "WH.Initializer.InitializeAll"}, content, classes : ["initialization"], position : {width : 800}})))
+        {
+            return;
+        }
+
+        target.disabled = true;
+        // Must be sequential, as modules can share documents and prompt to resolve duplicates
+        for (let module of modules)
+        {
+            try 
+            {
+                if (await new WarhammerModuleContentHandler(module).initialize())
+                {
+                    await game.settings.set(module.id, "initialized", true);
+                    ui.notifications.notify(`${module.title}: ${localize("WH.Initialization.Complete")}`);
+                }
+            }
+            catch(e)
+            {
+                console.error(e);
+                ui.notifications.error(format("WH.Initialization.Failed", {title : module.title}));
+            }
+        }
+
+        if (this.rendered)
+        {
+            this.render();
         }
     }
 
@@ -89,7 +140,7 @@ export class WarhammerModuleInitializationV2 extends HandlebarsApplicationMixin(
         let module = game.modules.get(key);
         
         let update = await foundry.applications.api.DialogV2.wait({
-            window: { title: game.i18n.format("UpdaterTitle", {module : module.title})},
+            window: { title: game.i18n.format("WH.Initializer.UpdaterTitle", {module : module.title})},
             content: `
                 ${localize("WH.Initializer.UpdaterText")}
               <label><input type="checkbox" name="actors"> ${localize("WH.Initializer.OverwriteActors")}</label>
@@ -125,12 +176,17 @@ export class WarhammerModuleInitializationV2 extends HandlebarsApplicationMixin(
     {
         let key = target.closest("[data-module]").dataset.module;
         let module = game.modules.get(key);
-        if (await foundry.applications.api.DialogV2.confirm({window: {title : format("WH.Initializer.DeleteModuleContent", {title : module.title})}, 
-            content : format("DeleteModuleContentDesc", {module : module.title}),
+        if (await foundry.applications.api.DialogV2.confirm({window: {title : format("WH.Initializer.DeleteModuleContent", {module : module.title})}, 
+            content : format("WH.Initializer.DeleteModuleContentDesc", {module : module.title}),
             classes : ["initialization"]
         }))
         {
-            new WarhammerModuleContentHandler(module).delete();
+            await new WarhammerModuleContentHandler(module).delete();
+            await game.settings.set(key, "initialized", false);
+            if (this.rendered)
+            {
+                this.render();
+            }
         }
     }
 }
