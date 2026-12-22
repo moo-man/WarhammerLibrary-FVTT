@@ -89,14 +89,19 @@ export default class AreaTemplate extends foundry.canvas.placeables.Region
         foundry.utils.mergeObject(effectData, mergeData);
 
 
-        radius = radius || Number(effectData.system.transferData.area.radius) || new ActiveEffect.implementation(effectData).radius; 
+        if (!effect)
+        {
+            effect = new ActiveEffect.implementation(effectData);
+        }
 
-        if (!radius)
+        radius = radius || Number(effectData.system.transferData.area.radius) || effect.radius;
+        let shapeData = effectData.system.transferData.area.shape;
+
+        if (!radius && ["circle", "emanation", "cone"].includes(shapeData.type))
         {
             radius = parseInt(await ValueDialog.create({text: `Radius could not be determined automatically, please enter it below.<br>Formula: ${effectData.system.transferData.area.radius}`}));
         }
 
-        let shapeData = effectData.system.transferData.area.shape;
 
         shapeData.radius = this._convertGridUnits(radius);
 

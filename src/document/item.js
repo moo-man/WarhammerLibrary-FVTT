@@ -143,7 +143,7 @@ export class WarhammerItem extends WarhammerDocumentMixin(Item)
             await Promise.all(this.actor.runScripts("updateDocument", {options, user, type: "item", document: this}));
         }
     }
-    
+        
     // Conditions shouldn't be tied to the item. Add them to the actor independently.
     async _handleConditions(data, options)
     {
@@ -152,7 +152,7 @@ export class WarhammerItem extends WarhammerDocumentMixin(Item)
             return; // options.condition as true avoids this process
         }
     
-        let conditions = this.effects.filter(e => e.isCondition && e.system.transferData.type == "document" && e.system.transferData.documentType == "Actor");
+        let conditions = this.effects.filter(e => e.isCondition && e.system.transferData.type == "document" && e.system.transferData.documentType == "Actor").map(i => i.convertToApplied());
     
         // updateSource doesn't seem to work here for some reason: 
         // this.updateSource({effects : []})
@@ -218,7 +218,7 @@ export class WarhammerItem extends WarhammerDocumentMixin(Item)
     {
         if (this.specifier)
         {
-            return this.name.replace(this.specifier, specifier);
+            return this.name.replace(`${this.constructor.bracket[0]}${this.specifier}${this.constructor.bracket[1]}`, `${this.constructor.bracket[0]}${specifier}${this.constructor.bracket[1]}`);
         }
         else 
         {

@@ -304,7 +304,7 @@ export default class WarhammerActiveEffect extends CONFIG.ActiveEffect.documentC
             // If this effect specifies a prompt, create an item dialog prompt to select the items
             if (transferData.prompt)
             {
-                items = await ItemDialog.create(items, "unlimited");
+                items = await ItemDialog.create(items, "unlimited", {text: "Select Item", title: this.name});
             }
 
 

@@ -45,6 +45,7 @@ export class WarhammerMessageModel extends foundry.abstract.DataModel
         else
         {
             targets = (game.user.targets.size ? Array.from(game.user.targets) : test.targetTokens).map(t => t.actor);
+            game.canvas.tokens.setTargets([]);
         }
   
         if (!(await effect.runPreApplyScript({test, targets, effectData : applyData.effectData[0]})))
@@ -52,7 +53,6 @@ export class WarhammerMessageModel extends foundry.abstract.DataModel
             return;
         }
           
-        game.canvas.tokens.setTargets([]);
                     
         applyData.messageId = messageId;
 

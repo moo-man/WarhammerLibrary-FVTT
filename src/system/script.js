@@ -35,10 +35,11 @@ export default class WarhammerScript
     {
         try 
         {
+            let debug = CONFIG.debug.scripts == true || CONFIG.debug.scripts == this.trigger;
             let script = this._handleScriptId(this.script);
             let scriptFunction = this.async ? Object.getPrototypeOf(async function () { }).constructor : Function;
             log("Running Script > " + this.Label);
-            return (new scriptFunction("args",`${CONFIG.debug.scripts ? "debugger;" : ""}` + script)).bind(this.context)(args);
+            return (new scriptFunction("args",`${debug ? "debugger;" : ""}` + script)).bind(this.context)(args);
         }
         catch(e)
         {
@@ -100,10 +101,11 @@ export default class WarhammerScript
     {
         try 
         {
+            let debug = CONFIG.debug.scripts == true || CONFIG.debug.scripts == this.trigger;
             script = this._handleScriptId(script);
             log("Running Script > " + this.Label);
             let scriptFunction = async ? Object.getPrototypeOf(async function () { }).constructor : Function;
-            return new scriptFunction("args",`${CONFIG.debug.scripts ? "debugger;" : ""}` + script).bind(this.context)(args);
+            return new scriptFunction("args",`${debug ? "debugger;" : ""}` + script).bind(this.context)(args);
         }
         catch(e)
         {

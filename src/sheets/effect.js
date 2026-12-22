@@ -106,7 +106,6 @@ export default class WarhammerActiveEffectConfig extends foundry.applications.sh
         {
             hidden.preApplyScript = true;
             hidden.filter = true;
-            hidden.avoidTest = true;
             hidden.prompt = true;
             hidden.testIndependent = true;
         }
