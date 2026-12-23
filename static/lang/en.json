@@ -235,6 +235,7 @@
             "DialogContent": "<p class='centered'><strong>{title}</strong></p><p>{description}",
             "HelpText": "<p>Need Help? Check <a href=https://moo-man.github.io/WFRP4e-FoundryVTT/pages/premium.html#initializiation>the Wiki</a></p>",
             "InitializeAll": "Initialize All",
+            "InitializeAllComplete": "Initialization finished: {initialized} of {total} modules initialized",
             "InitializeAllContent": "<p>This will import the content of every active module that has not been initialized yet. This may take a while. The following modules will be initialized:</p>",
             "OverwriteActors": "Overwrite Actors",
             "OverwriteJournals": "Overwrite Journals",

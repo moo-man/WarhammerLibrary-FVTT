@@ -75,6 +75,31 @@ export class WarhammerModuleInitializationV2 extends HandlebarsApplicationMixin(
         return `<ul>${packs.map(p => `<li>${p.metadata.type}: ${p.index.size}</li>`).join("")}</ul>`;
     }
 
+    /**
+     * Import a module's content, mark it as initialized, and notify the user of the outcome
+     * @param {Module} module Module to initialize
+     * @returns {Promise<boolean>} Whether the module was initialized, false if the user declined or it failed
+     */
+    async initializeModule(module)
+    {
+        try 
+        {
+            if (!(await new WarhammerModuleContentHandler(module).initialize()))
+            {
+                return false;
+            }
+            await game.settings.set(module.id, "initialized", true);
+            ui.notifications.success(`${module.title}: ${localize("WH.Initialization.Complete")}`);
+            return true;
+        }
+        catch(e)
+        {
+            console.error(e);
+            ui.notifications.error(format("WH.Initialization.Failed", {title : module.title}));
+            return false;
+        }
+    }
+
     static async initialize(ev, target)
     {
         let key = target.closest("[data-module]").dataset.module;
@@ -87,8 +112,11 @@ export class WarhammerModuleInitializationV2 extends HandlebarsApplicationMixin(
         `;
         if (await foundry.applications.api.DialogV2.confirm({window: {title : `${localize("WH.Initialize")} ${module.title}`}, content : dialogContent, classes : ["initialization"], position : {width : 800}}))
         {
-            new WarhammerModuleContentHandler(module).initialize();
-            game.settings.set(key, "initialized", true);
+            await this.initializeModule(module);
+            if (this.rendered)
+            {
+                this.render();
+            }
         }
     }
 
@@ -110,22 +138,20 @@ export class WarhammerModuleInitializationV2 extends HandlebarsApplicationMixin(
         }
 
         target.disabled = true;
+        let initialized = 0;
         // Must be sequential, as modules can share documents and prompt to resolve duplicates
         for (let module of modules)
         {
-            try 
+            if (await this.initializeModule(module))
             {
-                if (await new WarhammerModuleContentHandler(module).initialize())
-                {
-                    await game.settings.set(module.id, "initialized", true);
-                    ui.notifications.notify(`${module.title}: ${localize("WH.Initialization.Complete")}`);
-                }
+                initialized++;
             }
-            catch(e)
-            {
-                console.error(e);
-                ui.notifications.error(format("WH.Initialization.Failed", {title : module.title}));
-            }
+        }
+
+        if (initialized)
+        {
+            // Permanent, as this can take long enough that the user has stopped watching
+            ui.notifications.success(format("WH.Initializer.InitializeAllComplete", {initialized, total : modules.length}), {permanent : true});
         }
 
         if (this.rendered)
