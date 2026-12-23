@@ -435,6 +435,17 @@ export class StagedCharacterCreation extends HandlebarsApplicationMixin(Applicat
         this.close();
     }
 
+    /**
+     * Foundry only has a closing animation for windows with a frame. Without one, the background disappears immediately
+     * but the contents stay on screen until waiting for the animation times out.
+     * @param {object} options Closing options
+     * @returns {Promise<this>} The closed application
+     */
+    async close(options={})
+    {
+        return super.close({animate: false, ...options});
+    }
+
     static async submit(ev, target, formData)
     {
         if (this._activeStage)
