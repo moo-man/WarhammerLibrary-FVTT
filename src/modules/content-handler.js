@@ -12,6 +12,9 @@ export class WarhammerModuleContentHandler
     rootFolders = {};
 
     //#region initialization
+    /**
+     * @returns {Promise<boolean>} false if the user declined to initialize over existing content
+     */
     async initialize() 
     {
         let packList = this.module.flags.initializationPacks;
@@ -20,7 +23,7 @@ export class WarhammerModuleContentHandler
         {
             if (!(await foundry.applications.api.DialogV2.confirm({content : localize("WH.Initialization.ExistingContentMessage")})))
             {
-                return;
+                return false;
             }
         }
 
@@ -60,6 +63,7 @@ export class WarhammerModuleContentHandler
             }
 
         }
+        return true;
     }
 
     hasExistingInitialization(packs)
@@ -78,7 +82,8 @@ export class WarhammerModuleContentHandler
     {
         let root = game.modules.get(pack.metadata.packageName).flags.folder;
         root.type = pack.metadata.type;
-        root._id = foundry.utils.randomID();
+        let existingRoot = game.folders.find(f => !f.folder && f.type == root.type && f.name == root.name && f.getFlag("warhammer-lib", "source") == this.module.id);
+        root._id = existingRoot?.id ?? foundry.utils.randomID();
         root.flags = {"warhammer-lib" : {source : this.module.id}};
         let packFolders = pack.folders.contents.map(f => f.toObject());
         for(let f of packFolders)
@@ -90,7 +95,8 @@ export class WarhammerModuleContentHandler
             foundry.utils.setProperty(f.flags, "warhammer-lib.source", this.module.id);
         }
         this.rootFolders[pack.metadata.id] = root._id;
-        return CONFIG.Folder.documentClass.create(packFolders.concat(root), {keepId : true});
+        let newFolders = packFolders.concat(root).filter(f => !game.folders.has(f._id));
+        return CONFIG.Folder.documentClass.createDocuments(newFolders, {keepId : true});
     }
 
     async createOrUpdateDocuments(documents, collection, )
@@ -133,28 +139,28 @@ export class WarhammerModuleContentHandler
     async delete()
     {
         ui.notifications.notify(this.module.title + ": " + localize("WH.Initialization.DeletingScenes"));
-        let moduleScenes = game.scenes.filter(doc => doc.flags?.["warhammer-lib"]?.source == this.module.id);
-        CONFIG.Scene.documentClass.deleteDocuments(moduleScenes.map(doc => doc.id));
+        let moduleScenes = game.scenes.filter(doc => doc.flags?.["warhammer-lib"]?.source == this.module.id && !doc.hasPlayerOwner);
+        await CONFIG.Scene.documentClass.deleteDocuments(moduleScenes.map(doc => doc.id));
 
         ui.notifications.notify(this.module.title + ": " + localize("WH.Initialization.DeletingActors"));
         let moduleActors = game.actors.filter(doc => doc.flags?.["warhammer-lib"]?.source == this.module.id && !doc.hasPlayerOwner);
-        CONFIG.Actor.documentClass.deleteDocuments(moduleActors.map(doc => doc.id));
+        await CONFIG.Actor.documentClass.deleteDocuments(moduleActors.map(doc => doc.id));
 
         ui.notifications.notify(this.module.title + ": " + localize("WH.Initialization.DeletingItems"));
-        let moduleItems = game.items.filter(doc => doc.flags?.["warhammer-lib"]?.source == this.module.id);
-        CONFIG.Item.documentClass.deleteDocuments(moduleItems.map(doc => doc.id));
+        let moduleItems = game.items.filter(doc => doc.flags?.["warhammer-lib"]?.source == this.module.id && !doc.hasPlayerOwner);
+        await CONFIG.Item.documentClass.deleteDocuments(moduleItems.map(doc => doc.id));
 
         ui.notifications.notify(this.module.title + ": " + localize("WH.Initialization.DeletingJournals"));
-        let moduleJournals = game.journal.filter(doc => doc.flags?.["warhammer-lib"]?.source == this.module.id);
-        CONFIG.JournalEntry.documentClass.deleteDocuments(moduleJournals.map(doc => doc.id));
+        let moduleJournals = game.journal.filter(doc => doc.flags?.["warhammer-lib"]?.source == this.module.id && !doc.hasPlayerOwner);
+        await CONFIG.JournalEntry.documentClass.deleteDocuments(moduleJournals.map(doc => doc.id));
 
         ui.notifications.notify(this.module.title + ": " + localize("WH.Initialization.DeletingTables"));
-        let moduleTables = game.tables.filter(doc => doc.flags?.["warhammer-lib"]?.source == this.module.id);
-        CONFIG.RollTable.documentClass.deleteDocuments(moduleTables.map(doc => doc.id));
+        let moduleTables = game.tables.filter(doc => doc.flags?.["warhammer-lib"]?.source == this.module.id && !doc.hasPlayerOwner);
+        await CONFIG.RollTable.documentClass.deleteDocuments(moduleTables.map(doc => doc.id));
 
         ui.notifications.notify(this.module.title + ": " + localize("WH.Initialization.DeletingFolders"));
         let moduleFolders = game.folders.filter(doc => doc.flags?.["warhammer-lib"]?.source == this.module.id);
-        CONFIG.Folder.documentClass.deleteDocuments(moduleFolders.map(doc => doc.id));
+        await CONFIG.Folder.documentClass.deleteDocuments(moduleFolders.map(doc => doc.id));
     }
     //#endregion
 
@@ -165,12 +171,12 @@ export class WarhammerModuleContentHandler
         this.count = {created : 0, updated : 0};
         for(let type in settings)
         {
-            if (type != "excludeNameChange" && settings[type])
+            if (type != "excludeNameChanges" && settings[type])
             {
                 await this._updateDocuments(documents[type], settings);
             }
         }
-        ui.notifications.notify(`${game.i18n.format("UPDATER.Notification", { created: this.count.created,  updated: this.count.updated,  name: this.module.id, version: this.module.version })}`);
+        ui.notifications.notify(`${game.i18n.format("WH.Initializer.UpdaterNotification", { created: this.count.created,  updated: this.count.updated,  name: this.module.id, version: this.module.version })}`);
     }
 
     async _updateDocuments(documents, settings)
@@ -184,23 +190,24 @@ export class WarhammerModuleContentHandler
         let topFolder = this.module.flags.folder;
 
         // For each document that would be initialized by this module, if it exists in this world 
-        // and isn't owned by a player (and should be changed according to excludeNameChange), update it
+        // and isn't owned by a player (and should be changed according to excludeNameChanges), update it
         // if it doesn't exist in the world, import it
         for (let document of documents)
         {
-            if (document?.hasPlayerOwner)
-            {
-                continue;
-            }
-
             if (!documentClass)
             {
                 documentClass = CONFIG[document.documentName].documentClass;
             }
+
+            if (game[document.collectionName].get(document.id)?.hasPlayerOwner)
+            {
+                continue;
+            }
+
             if (game[document.collectionName].has(document.id))
             {
                 let existingDoc = game[document.collectionName].get(document.id);
-                if (!settings.excludeNameChange || (settings.excludeNameChange && document.name == existingDoc.name))
+                if (!settings.excludeNameChanges || document.name == existingDoc.name)
                 {
                     let folder = existingDoc.folder;
                     let ownership = existingDoc.ownership;
@@ -208,6 +215,7 @@ export class WarhammerModuleContentHandler
                     let newDoc = document.toObject();
                     newDoc.folder = folder;
                     newDoc.ownership = ownership;
+                    foundry.utils.setProperty(newDoc, "flags.warhammer-lib.source", this.module.id);
                     toCreate.push(newDoc);
                     log(`Updated Document ${document.name}`);
                     this.count.updated++;
@@ -216,6 +224,7 @@ export class WarhammerModuleContentHandler
             else 
             {
                 let newDoc = document.toObject();
+                foundry.utils.setProperty(newDoc, "flags.warhammer-lib.source", this.module.id);
 
                 let docFolder = game.folders.find(f => f.name == topFolder.name && f.type == document.documentName);
                 if (docFolder && !newDoc.folder)
@@ -394,6 +403,13 @@ export class ModuleDocumentResolver extends HandlebarsApplicationMixin(Applicati
             return JSON.stringify(value);
         }
         return value;
+    }
+
+    // Closing without submitting keeps all current documents. No effect if already resolved by submitting
+    _onClose(options)
+    {
+        super._onClose(options);
+        this.options.resolve([]);
     }
 
     static async submit(ev, form, formData)

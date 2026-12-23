@@ -76,10 +76,26 @@ export class WarhammerModuleInitializationV2 extends HandlebarsApplicationMixin(
         <hr>
         ${systemConfig().copyrightText.replace("@AUTHORS@", Array.from(module.authors).slice(0, module.authors.size - 1).map(i => i.name).join(", "))}
         `;
-        if (await foundry.applications.api.DialogV2.confirm({window: {title : `${localize("WH.Initialize")} ${module.title}`}, content : dialogContent, classes : ["initialization"]}))
+        if (await foundry.applications.api.DialogV2.confirm({window: {title : `${localize("WH.Initialize")} ${module.title}`}, content : dialogContent, classes : ["initialization"], position : {width : 800}}))
         {
-            new WarhammerModuleContentHandler(module).initialize();
-            game.settings.set(key, "initialized", true);
+            try 
+            {
+                if (await new WarhammerModuleContentHandler(module).initialize())
+                {
+                    await game.settings.set(key, "initialized", true);
+                    ui.notifications.success(`${module.title}: ${localize("WH.Initialization.Complete")}`);
+                }
+            }
+            catch(e)
+            {
+                console.error(e);
+                ui.notifications.error(format("WH.Initialization.Failed", {title : module.title}));
+            }
+
+            if (this.rendered)
+            {
+                this.render();
+            }
         }
     }
 
@@ -89,7 +105,7 @@ export class WarhammerModuleInitializationV2 extends HandlebarsApplicationMixin(
         let module = game.modules.get(key);
         
         let update = await foundry.applications.api.DialogV2.wait({
-            window: { title: game.i18n.format("UpdaterTitle", {module : module.title})},
+            window: { title: game.i18n.format("WH.Initializer.UpdaterTitle", {module : module.title})},
             content: `
                 ${localize("WH.Initializer.UpdaterText")}
               <label><input type="checkbox" name="actors"> ${localize("WH.Initializer.OverwriteActors")}</label>
@@ -125,12 +141,17 @@ export class WarhammerModuleInitializationV2 extends HandlebarsApplicationMixin(
     {
         let key = target.closest("[data-module]").dataset.module;
         let module = game.modules.get(key);
-        if (await foundry.applications.api.DialogV2.confirm({window: {title : format("WH.Initializer.DeleteModuleContent", {title : module.title})}, 
-            content : format("DeleteModuleContentDesc", {module : module.title}),
+        if (await foundry.applications.api.DialogV2.confirm({window: {title : format("WH.Initializer.DeleteModuleContent", {module : module.title})}, 
+            content : format("WH.Initializer.DeleteModuleContentDesc", {module : module.title}),
             classes : ["initialization"]
         }))
         {
-            new WarhammerModuleContentHandler(module).delete();
+            await new WarhammerModuleContentHandler(module).delete();
+            await game.settings.set(key, "initialized", false);
+            if (this.rendered)
+            {
+                this.render();
+            }
         }
     }
 }
