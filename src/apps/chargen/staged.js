@@ -210,10 +210,10 @@ export class StagedCharacterCreation extends HandlebarsApplicationMixin(Applicat
             }
             if (stage.dependsOn.length)
             {
-                let uncompletedDependencies = stage.dependsOn.map(id => this.stageContext[id]).filter(dependency => !dependency.completed);
+                let uncompletedDependencies = stage.dependsOn.filter(dependency => !this.stageContext[dependency].completed);
                 if (uncompletedDependencies.length)
                 {
-                    let err = format("WH.CharacterCreation.UncompletedDependencies", {stage: stage.title, dependencies: uncompletedDependencies.map(i => i.title).join(", ")});
+                    let err = format("WH.CharacterCreation.Error.UncompletedDependencies", {stage: stage.title, dependencies: uncompletedDependencies.map(dependency => this.stages[dependency].title).join(", ")});
                     throw Error(err);
                 }
             }
